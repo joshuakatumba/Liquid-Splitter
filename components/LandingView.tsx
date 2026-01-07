@@ -7,8 +7,12 @@ interface LandingViewProps {
 
 export const LandingView: React.FC<LandingViewProps> = ({ onConnect }) => (
     <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
-        <div className="w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center text-blue-600 mb-6">
-            <ShieldCheck size={32} />
+        <div className="w-24 h-24 mb-6 relative">
+            <img
+                src="/logo.png"
+                alt="Liquid Splitter Logo"
+                className="w-full h-full object-contain"
+            />
         </div>
         <h1 className="text-4xl font-extrabold text-slate-900 dark:text-white mb-4 tracking-tight">
             Automated Payment Splitting
