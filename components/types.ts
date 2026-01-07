@@ -9,4 +9,6 @@ export interface Profile {
     name: string;
     address: string;
     beneficiaries: Beneficiary[];
+    createdAt?: any;
+    updatedAt?: any;
 }
