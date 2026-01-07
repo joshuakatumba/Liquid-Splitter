@@ -5,7 +5,7 @@ interface QRCodeMockProps {
 }
 
 export const QRCodeMock: React.FC<QRCodeMockProps> = ({ value }) => (
-    <div className="w-48 h-48 bg-white p-2 mx-auto border-2 border-slate-900 rounded-lg flex flex-wrap content-center justify-center">
+    <div className="w-48 h-48 bg-white p-2 mx-auto border-2 border-slate-900 rounded-lg flex flex-wrap content-center justify-center relative">
         {/* Simulating a QR code pattern with CSS grid */}
         <div className="grid grid-cols-6 gap-1 w-full h-full">
             {Array.from({ length: 36 }).map((_, i) => (
@@ -19,10 +19,10 @@ export const QRCodeMock: React.FC<QRCodeMockProps> = ({ value }) => (
                         }`}
                 />
             ))}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="bg-white p-1 rounded">
-                    <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center text-white font-bold text-xs">LQ</div>
-                </div>
+        </div>
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div className="bg-white p-1 rounded">
+                <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center text-white font-bold text-xs">LQ</div>
             </div>
         </div>
     </div>

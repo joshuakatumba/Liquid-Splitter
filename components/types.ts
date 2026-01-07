@@ -1,11 +1,11 @@
 export interface Beneficiary {
     address: string;
     label: string;
-    percent: number | string;
+    percent: number;
 }
 
 export interface Profile {
-    id: number;
+    id: string;
     name: string;
     address: string;
     beneficiaries: Beneficiary[];

@@ -11,19 +11,19 @@ interface CreateProfileFormProps {
 export const CreateProfileForm: React.FC<CreateProfileFormProps> = ({ onCancel, onSubmit }) => {
     const [name, setName] = useState('');
     const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([
-        { address: '', label: '', percent: '' },
-        { address: '', label: '', percent: '' }
+        { address: '', label: '', percent: 0 },
+        { address: '', label: '', percent: 0 }
     ]);
 
     const addRow = () => {
-        setBeneficiaries([...beneficiaries, { address: '', label: '', percent: '' }]);
+        setBeneficiaries([...beneficiaries, { address: '', label: '', percent: 0 }]);
     };
 
     const removeRow = (index: number) => {
         setBeneficiaries(beneficiaries.filter((_, i) => i !== index));
     };
 
-    const updateRow = (index: number, field: keyof Beneficiary, value: string) => {
+    const updateRow = (index: number, field: keyof Beneficiary, value: string | number) => {
         const newRows = [...beneficiaries];
         newRows[index] = { ...newRows[index], [field]: value };
         setBeneficiaries(newRows);
@@ -41,7 +41,7 @@ export const CreateProfileForm: React.FC<CreateProfileFormProps> = ({ onCancel, 
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Summer Event Revenue"
-                    className="w-full rounded-lg border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow"
+                    className="w-full rounded-lg border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow px-3 py-2 border"
                 />
             </div>
 
@@ -61,21 +61,21 @@ export const CreateProfileForm: React.FC<CreateProfileFormProps> = ({ onCancel, 
                                     placeholder="0x...Address"
                                     value={row.address}
                                     onChange={(e) => updateRow(i, 'address', e.target.value)}
-                                    className="w-full md:w-1/2 text-sm rounded-lg border-slate-200 focus:ring-blue-500"
+                                    className="w-full md:w-1/2 text-sm rounded-lg border-slate-200 focus:ring-blue-500 px-3 py-2 border"
                                 />
                                 <input
                                     placeholder="Label (Optional)"
                                     value={row.label}
                                     onChange={(e) => updateRow(i, 'label', e.target.value)}
-                                    className="w-full md:w-1/3 text-sm rounded-lg border-slate-200 focus:ring-blue-500"
+                                    className="w-full md:w-1/3 text-sm rounded-lg border-slate-200 focus:ring-blue-500 px-3 py-2 border"
                                 />
                                 <div className="relative w-full md:w-20">
                                     <input
                                         type="number"
                                         placeholder="%"
-                                        value={row.percent}
+                                        value={row.percent || ''}
                                         onChange={(e) => updateRow(i, 'percent', e.target.value)}
-                                        className="w-full text-sm rounded-lg border-slate-200 focus:ring-blue-500 pr-6"
+                                        className="w-full text-sm rounded-lg border-slate-200 focus:ring-blue-500 pr-6 px-3 py-2 border"
                                     />
                                     <span className="absolute right-2 top-2 text-slate-400 text-xs font-bold">%</span>
                                 </div>

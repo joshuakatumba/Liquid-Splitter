@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from 'react';
+
+import React, { useState, useEffect } from 'react';
+import { useWallet } from '../lib/walletContext';
 import {
   Wallet,
   Users,
@@ -10,70 +12,131 @@ import {
   Check,
   Edit2,
   Trash2,
-  QrCode
+  QrCode,
+  LogOut,
+  Send
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { QRCodeMock } from '../components/QRCodeMock';
 import { LandingView } from '../components/LandingView';
 import { CreateProfileForm } from '../components/CreateProfileForm';
+import { WalletButton } from '../components/WalletButton';
+import { SendPaymentModal } from '../components/SendPaymentModal';
 import { Profile, Beneficiary } from '../components/types';
+import { auth } from '../lib/firebase.config';
+import {
+  signInWithGoogle,
+  signOut as firebaseSignOut,
+  subscribeToProfiles,
+  createProfile as createFirestoreProfile,
+  deleteProfile as deleteFirestoreProfile
+} from '../lib/firebaseService';
+import type { User } from 'firebase/auth';
 
-const MOCK_WALLET_ADDRESS = "0x71C...9A23";
 
-const INITIAL_PROFILES: Profile[] = [
-  {
-    id: 1,
-    name: "Vendor & Platform Fee",
-    address: "0x892...A1B2",
-    beneficiaries: [
-      { address: "0xABC...1234", label: "Vendor", percent: 80 },
-      { address: "0xDEF...5678", label: "Platform", percent: 10 },
-      { address: "0xGHI...9012", label: "Taxes", percent: 10 },
-    ]
-  },
-  {
-    id: 2,
-    name: "Partnership Revenue",
-    address: "0x456...CDEF",
-    beneficiaries: [
-      { address: "0xCDE...3456", label: "Partner A", percent: 50 },
-      { address: "0xFGH...7890", label: "Partner B", percent: 50 },
-    ]
-  }
-];
 
 export default function Home() {
-  const [walletAddress, setWalletAddress] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>(INITIAL_PROFILES);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const { isConnected } = useWallet();
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [activeQRProfile, setActiveQRProfile] = useState<Profile | null>(null);
+  const [sendModalProfile, setSendModalProfile] = useState<Profile | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const connectWallet = () => {
-    // Simulating wallet connection delay
-    setTimeout(() => {
-      setWalletAddress(MOCK_WALLET_ADDRESS);
-      showToast("Wallet connected successfully!");
-    }, 500);
+  // Authentication effect
+  useEffect(() => {
+    const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
+      if (currentUser) {
+        setUser(currentUser);
+      } else {
+        setUser(null);
+      }
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Firestore real-time listener effect
+  useEffect(() => {
+    if (!user) return;
+
+    const unsubscribe = subscribeToProfiles(user.uid, (updatedProfiles) => {
+      setProfiles(updatedProfiles);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const handleSignIn = async () => {
+    try {
+      await signInWithGoogle();
+      showToast("Signed in successfully!");
+    } catch (error: any) {
+      console.error("Error signing in:", error);
+      if (error.code === 'auth/popup-closed-by-user') {
+        showToast("Sign-in cancelled.");
+      } else {
+        showToast("Failed to sign in. Please try again.");
+      }
+    }
   };
 
-  const handleCreateProfile = (data: { name: string; beneficiaries: Beneficiary[] }) => {
-    const newProfile: Profile = {
-      id: profiles.length + 1,
-      name: data.name,
-      address: `0x${Math.random().toString(16).slice(2, 10).toUpperCase()}...${Math.random().toString(16).slice(2, 6).toUpperCase()}`, // Mock contract address
-      beneficiaries: data.beneficiaries
-    };
-    setProfiles([...profiles, newProfile]);
-    setIsCreateModalOpen(false);
-    showToast("Split contract deployed successfully!");
+  const handleSignOut = async () => {
+    try {
+      await firebaseSignOut();
+      showToast("Signed out successfully!");
+    } catch (error) {
+      console.error("Error signing out:", error);
+      showToast("Failed to sign out.");
+    }
   };
 
-  const handleDeleteProfile = (id: number) => {
+  const handleCreateProfile = async (data: { name: string; beneficiaries: Beneficiary[] }) => {
+    if (!user) {
+      showToast("Please sign in first.");
+      return;
+    }
+
+    if (!isConnected) {
+      showToast("Please connect your Liquid wallet first.");
+      return;
+    }
+
+    try {
+      const newProfile = {
+        name: data.name,
+        address: `0x${Math.random().toString(16).slice(2, 10).toUpperCase()}...${Math.random().toString(16).slice(2, 6).toUpperCase()}`,
+        beneficiaries: data.beneficiaries
+      };
+
+      await createFirestoreProfile(user.uid, newProfile);
+      setIsCreateModalOpen(false);
+      showToast("Split contract deployed successfully!");
+    } catch (error) {
+      console.error("Error creating profile:", error);
+      showToast("Failed to create profile. Please try again.");
+    }
+  };
+
+  const handleDeleteProfile = async (id: string) => {
+    if (!user) {
+      showToast("Please sign in first.");
+      return;
+    }
+
     if (confirm("Are you sure you want to delete this profile?")) {
-      setProfiles(profiles.filter(p => p.id !== id));
-      showToast("Profile deleted.");
+      try {
+        await deleteFirestoreProfile(user.uid, id);
+        showToast("Profile deleted.");
+      } catch (error) {
+        console.error("Error deleting profile:", error);
+        showToast("Failed to delete profile. Please try again.");
+      }
     }
   };
 
@@ -87,8 +150,21 @@ export default function Home() {
     showToast("Address copied to clipboard!");
   };
 
-  if (!walletAddress) {
-    return <LandingView onConnect={connectWallet} />;
+  // Loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-600 font-medium">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show landing page if not signed in
+  if (!user) {
+    return <LandingView onConnect={handleSignIn} />;
   }
 
   return (
@@ -113,16 +189,37 @@ export default function Home() {
           </div>
 
           <div className="flex items-center space-x-4">
+            {/* User Profile */}
+            <div className="flex items-center gap-3">
+              {user.photoURL && (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName || 'User'}
+                  className="w-8 h-8 rounded-full border-2 border-slate-200"
+                />
+              )}
+              <div className="hidden md:block text-left">
+                <p className="text-sm font-medium text-slate-700">{user.displayName || 'User'}</p>
+                <p className="text-xs text-slate-500">{user.email}</p>
+              </div>
+            </div>
+
+            {/* Network Indicator */}
             <div className="hidden md:flex items-center text-xs text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full border border-slate-200">
               <span className="w-2 h-2 bg-green-500 rounded-full mr-2 animate-pulse"></span>
               Mainnet
             </div>
+
+            {/* Wallet Connection */}
+            <WalletButton />
+
+            {/* Sign Out Button */}
             <button
+              onClick={handleSignOut}
               className="flex items-center space-x-2 bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-              onClick={() => { setWalletAddress(null); showToast("Wallet disconnected"); }}
             >
-              <Wallet size={16} className="text-slate-500" />
-              <span>{walletAddress}</span>
+              <LogOut size={16} className="text-slate-500" />
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
@@ -139,7 +236,7 @@ export default function Home() {
               Use this tool to automatically distribute incoming Liquid payments to multiple recipients
               (e.g., partners, staff, fees). All splits are executed instantly by the smart contract.
             </p>
-            <Button onClick={() => setIsCreateModalOpen(true)} className="bg-white text-blue-600 hover:bg-blue-50 border-none shadow-none">
+            <Button onClick={() => setIsCreateModalOpen(true)} className="bg-white/20 hover:bg-white/30 text-white backdrop-blur-md border border-white/20 shadow-lg transition-all">
               <Plus size={18} className="mr-2" />
               Create New Split Profile
             </Button>
@@ -183,6 +280,13 @@ export default function Home() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <Button
+                        variant="primary"
+                        onClick={() => setSendModalProfile(profile)}
+                        className="text-xs h-9"
+                      >
+                        <Send size={14} className="mr-2" /> Send Payment
+                      </Button>
                       <Button variant="secondary" onClick={() => setActiveQRProfile(profile)} className="text-xs h-9">
                         <QrCode size={14} className="mr-2" /> View QR
                       </Button>
@@ -273,6 +377,15 @@ export default function Home() {
           </div>
         )}
       </Modal>
+
+      {/* Send Payment Modal */}
+      {sendModalProfile && (
+        <SendPaymentModal
+          isOpen={!!sendModalProfile}
+          onClose={() => setSendModalProfile(null)}
+          profile={sendModalProfile}
+        />
+      )}
 
     </div>
   );
