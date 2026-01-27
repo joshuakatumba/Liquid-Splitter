@@ -24,48 +24,51 @@ import { CreateProfileForm } from '../components/CreateProfileForm';
 import { WalletButton } from '../components/WalletButton';
 import { SendPaymentModal } from '../components/SendPaymentModal';
 import { Profile, Beneficiary } from '../components/types';
-import { auth } from '../lib/firebase.config';
+import { supabase } from '../lib/supabaseClient';
 import {
   signInWithGoogle,
-  signOut as firebaseSignOut,
+  signOut as supabaseSignOut,
   subscribeToProfiles,
-  createProfile as createFirestoreProfile,
-  deleteProfile as deleteFirestoreProfile
-} from '../lib/firebaseService';
-import type { User } from 'firebase/auth';
+  createProfile as createSupabaseProfile,
+  deleteProfile as deleteSupabaseProfile
+} from '../lib/supabaseService';
+import type { User } from '@supabase/supabase-js';
 
-
+import { deploySplitterContract } from '../lib/contractService';
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const { isConnected } = useWallet();
+  const { isConnected, walletType } = useWallet();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [activeQRProfile, setActiveQRProfile] = useState<Profile | null>(null);
   const [sendModalProfile, setSendModalProfile] = useState<Profile | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Authentication effect
+  // Supabase Authentication effect
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-      } else {
-        setUser(null);
-      }
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    // Listen for changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   // Firestore real-time listener effect
   useEffect(() => {
     if (!user) return;
 
-    const unsubscribe = subscribeToProfiles(user.uid, (updatedProfiles) => {
+    const unsubscribe = subscribeToProfiles(user.id, (updatedProfiles) => {
       setProfiles(updatedProfiles);
     });
 
@@ -73,22 +76,16 @@ export default function Home() {
   }, [user]);
 
   const handleSignIn = async () => {
-    try {
-      await signInWithGoogle();
-      showToast("Signed in successfully!");
-    } catch (error: any) {
-      console.error("Error signing in:", error);
-      if (error.code === 'auth/popup-closed-by-user') {
-        showToast("Sign-in cancelled.");
-      } else {
-        showToast("Failed to sign in. Please try again.");
-      }
-    }
+    // Auth is handled by LandingView, this just shows feedback if needed
+    // But usually onAuthStateChange handles the transition
+    // We can just show a welcome toast if we want, or do nothing.
+    // For now, let's just log or minimal toast.
+    showToast("Welcome back!");
   };
 
   const handleSignOut = async () => {
     try {
-      await firebaseSignOut();
+      await supabaseSignOut();
       showToast("Signed out successfully!");
     } catch (error) {
       console.error("Error signing out:", error);
@@ -102,24 +99,44 @@ export default function Home() {
       return;
     }
 
-    if (!isConnected) {
-      showToast("Please connect your Liquid wallet first.");
+    if (!isConnected || !walletType) {
+      showToast("Please connect your wallet first.");
       return;
     }
 
+    // Set some loading state if possible, or just use toast
+    showToast("Deploying contract... Please confirm transaction.", true);
+
     try {
+      // 1. Deploy Smart Contract
+      const deployResult = await deploySplitterContract(walletType, data.beneficiaries);
+
+      // 2. Create Profile in Supabase
       const newProfile = {
         name: data.name,
-        address: `0x${Math.random().toString(16).slice(2, 10).toUpperCase()}...${Math.random().toString(16).slice(2, 6).toUpperCase()}`,
+        address: deployResult.address,
         beneficiaries: data.beneficiaries
       };
 
-      await createFirestoreProfile(user.uid, newProfile);
+      await createSupabaseProfile(user.id, newProfile);
+
       setIsCreateModalOpen(false);
       showToast("Split contract deployed successfully!");
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error creating profile:", error);
-      showToast("Failed to create profile. Please try again.");
+      // Properly extract error message
+      let errorMessage = "Failed to deploy contract.";
+      if (error instanceof Error) {
+        errorMessage = error.message;
+      } else if (typeof error === 'string') {
+        errorMessage = error;
+      } else if (error?.message) {
+        errorMessage = error.message;
+      } else if (error?.reason) {
+        // ethers.js errors often have a 'reason' property
+        errorMessage = error.reason;
+      }
+      showToast(errorMessage);
     }
   };
 
@@ -131,7 +148,7 @@ export default function Home() {
 
     if (confirm("Are you sure you want to delete this profile?")) {
       try {
-        await deleteFirestoreProfile(user.uid, id);
+        await deleteSupabaseProfile(user.id, id);
         showToast("Profile deleted.");
       } catch (error) {
         console.error("Error deleting profile:", error);
@@ -140,9 +157,11 @@ export default function Home() {
     }
   };
 
-  const showToast = (message: string) => {
+  const showToast = (message: string, persist = false) => {
     setToast(message);
-    setTimeout(() => setToast(null), 3000);
+    if (!persist) {
+      setTimeout(() => setToast(null), 3000);
+    }
   };
 
   const copyToClipboard = (text: string) => {
@@ -195,15 +214,15 @@ export default function Home() {
           <div className="flex items-center space-x-4">
             {/* User Profile */}
             <div className="flex items-center gap-3">
-              {user.photoURL && (
+              {user.user_metadata?.avatar_url && (
                 <img
-                  src={user.photoURL}
-                  alt={user.displayName || 'User'}
+                  src={user.user_metadata.avatar_url}
+                  alt={user.user_metadata?.full_name || 'User'}
                   className="w-8 h-8 rounded-full border-2 border-slate-200"
                 />
               )}
               <div className="hidden md:block text-left">
-                <p className="text-sm font-medium text-slate-700">{user.displayName || 'User'}</p>
+                <p className="text-sm font-medium text-slate-700">{user.user_metadata?.full_name || 'User'}</p>
                 <p className="text-xs text-slate-500">{user.email}</p>
               </div>
             </div>

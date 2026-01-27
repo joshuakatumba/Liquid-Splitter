@@ -9,13 +9,15 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.90.1",
     "@vulpemventures/secp256k1-zkp": "^3.2.1",
+    "ethers": "^6.13.4",
     "firebase": "^12.7.0",
     "liquidjs-lib": "^6.0.2-liquid.37",
     "lucide-react": "^0.468.0",
     "next": "^15.1.0",
-    "react": "19.0.0-rc-66855b96-20241106",
-    "react-dom": "19.0.0-rc-66855b96-20241106"
+    "react": "19.0.0-rc-de68d2f4-20241204",
+    "react-dom": "19.0.0-rc-de68d2f4-20241204"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0-alpha.1",

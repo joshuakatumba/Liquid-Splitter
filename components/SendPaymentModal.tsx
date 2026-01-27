@@ -16,11 +16,20 @@ export const SendPaymentModal: React.FC<SendPaymentModalProps> = ({
     onClose,
     profile
 }) => {
-    const { isConnected, balance, sendPayment } = useWallet();
+    const { isConnected, walletType, balance, sendPayment } = useWallet();
     const [amount, setAmount] = useState('');
-    const [asset, setAsset] = useState<'L-BTC' | 'USDT'>('L-BTC');
+    const [asset, setAsset] = useState<string>(walletType === 'metamask' ? 'ETH' : 'L-BTC');
     const [sending, setSending] = useState(false);
     const [txHash, setTxHash] = useState<string | null>(null);
+
+    // Reset asset when wallet type changes or modal opens
+    React.useEffect(() => {
+        if (walletType === 'metamask') {
+            setAsset('ETH');
+        } else {
+            setAsset('L-BTC');
+        }
+    }, [walletType, isOpen]);
 
     const handleSend = async () => {
         if (!isConnected) {
@@ -35,7 +44,11 @@ export const SendPaymentModal: React.FC<SendPaymentModalProps> = ({
         }
 
         // Check balance
-        const availableBalance = asset === 'L-BTC' ? balance.lbtc : balance.usdt;
+        let availableBalance = 0;
+        if (asset === 'ETH') availableBalance = balance.eth;
+        else if (asset === 'L-BTC') availableBalance = balance.lbtc;
+        else if (asset === 'USDT') availableBalance = balance.usdt;
+
         if (amountNum > availableBalance) {
             alert(`Insufficient ${asset} balance`);
             return;
@@ -67,6 +80,13 @@ export const SendPaymentModal: React.FC<SendPaymentModalProps> = ({
         onClose();
     };
 
+    const getExplorerLink = (hash: string) => {
+        if (walletType === 'metamask') {
+            return `https://etherscan.io/tx/${hash}`; // defaulting to mainnet for now
+        }
+        return `https://blockstream.info/liquid/tx/${hash}`;
+    };
+
     return (
         <Modal isOpen={isOpen} onClose={handleClose} title={`Send to ${profile.name}`}>
             <div className="space-y-4">
@@ -74,30 +94,47 @@ export const SendPaymentModal: React.FC<SendPaymentModalProps> = ({
                 <div>
                     <label className="block text-sm font-medium mb-2">Select Asset</label>
                     <div className="grid grid-cols-2 gap-2">
-                        <button
-                            onClick={() => setAsset('L-BTC')}
-                            className={`px-4 py-3 rounded-lg border transition-all ${asset === 'L-BTC'
+                        {walletType === 'metamask' ? (
+                            <button
+                                onClick={() => setAsset('ETH')}
+                                className={`px-4 py-3 rounded-lg border transition-all ${asset === 'ETH'
                                     ? 'bg-blue-600 text-white border-blue-600'
                                     : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                                }`}
-                        >
-                            <div className="font-medium">L-BTC</div>
-                            <div className="text-xs mt-1 opacity-75">
-                                Balance: {balance.lbtc.toFixed(8)}
-                            </div>
-                        </button>
-                        <button
-                            onClick={() => setAsset('USDT')}
-                            className={`px-4 py-3 rounded-lg border transition-all ${asset === 'USDT'
-                                    ? 'bg-blue-600 text-white border-blue-600'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                                }`}
-                        >
-                            <div className="font-medium">USDT</div>
-                            <div className="text-xs mt-1 opacity-75">
-                                Balance: {balance.usdt.toFixed(2)}
-                            </div>
-                        </button>
+                                    }`}
+                            >
+                                <div className="font-medium">ETH</div>
+                                <div className="text-xs mt-1 opacity-75">
+                                    Balance: {balance.eth.toFixed(4)}
+                                </div>
+                            </button>
+                        ) : (
+                            <>
+                                <button
+                                    onClick={() => setAsset('L-BTC')}
+                                    className={`px-4 py-3 rounded-lg border transition-all ${asset === 'L-BTC'
+                                        ? 'bg-blue-600 text-white border-blue-600'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                                        }`}
+                                >
+                                    <div className="font-medium">L-BTC</div>
+                                    <div className="text-xs mt-1 opacity-75">
+                                        Balance: {balance.lbtc.toFixed(8)}
+                                    </div>
+                                </button>
+                                <button
+                                    onClick={() => setAsset('USDT')}
+                                    className={`px-4 py-3 rounded-lg border transition-all ${asset === 'USDT'
+                                        ? 'bg-blue-600 text-white border-blue-600'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                                        }`}
+                                >
+                                    <div className="font-medium">USDT</div>
+                                    <div className="text-xs mt-1 opacity-75">
+                                        Balance: {balance.usdt.toFixed(2)}
+                                    </div>
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
 
@@ -139,7 +176,7 @@ export const SendPaymentModal: React.FC<SendPaymentModalProps> = ({
                         <p className="text-sm text-green-700 font-medium mb-2">✓ Transaction Sent!</p>
                         <p className="text-xs font-mono text-green-600 break-all">{txHash}</p>
                         <a
-                            href={`https://blockstream.info/liquid/tx/${txHash}`}
+                            href={getExplorerLink(txHash)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-xs text-blue-600 hover:underline mt-2 inline-block"

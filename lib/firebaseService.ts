@@ -106,6 +106,14 @@ export const subscribeToProfiles = (
         callback(profiles);
     }, (error) => {
         console.error("Error fetching profiles:", error);
+        // Log detailed error information for debugging
+        if (error instanceof Error) {
+            console.error("Error details:", {
+                code: (error as any).code,
+                message: error.message,
+                stack: error.stack
+            });
+        }
     });
 
     return unsubscribe;
